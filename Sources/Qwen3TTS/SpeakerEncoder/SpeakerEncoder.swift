@@ -381,7 +381,6 @@ nonisolated public class AttentiveStatisticsPooling: Module {
         attention = attention.transposed(0, 2, 1)
         attention = conv(attention)
         attention = attention.transposed(0, 2, 1)
-
         attention = softmax(attention, axis: 2)
 
         let weightedMean = sum(attention * x, axis: 2, keepDims: true)
@@ -513,11 +512,9 @@ nonisolated public class SpeakerEncoder: Module {
         h = mfa(h)
 
         h = asp(h)
-
         h = h.transposed(0, 2, 1)
         h = fc(h)
         h = h.transposed(0, 2, 1)
-
         h = h.squeezed(axis: 2)
 
         return h
@@ -541,10 +538,19 @@ nonisolated public class SpeakerEncoder: Module {
         return embedding
     }
 
-    private func transposeConv(_ weight: MLXArray) -> MLXArray {
-        let t = weight.transposed(0, 2, 1)
-        eval(t)
-        return t
+    private func normalizedConvWeight(_ weight: MLXArray, for conv: Conv1d) -> MLXArray {
+        let expectedShape = conv.weight.shape
+        if weight.shape == expectedShape {
+            return weight
+        }
+
+        let transposed = weight.transposed(0, 2, 1)
+        if transposed.shape == expectedShape {
+            eval(transposed)
+            return transposed
+        }
+
+        return weight
     }
 
     public func load(weights: [String: MLXArray]) {
@@ -561,7 +567,7 @@ nonisolated public class SpeakerEncoder: Module {
         func loadConv(_ conv: Conv1d, weightKey: String, biasKey: String) {
             if let wt = w[weightKey], let b = w[biasKey] {
                 let params = ModuleParameters.unflattened([
-                    "weight": transposeConv(wt),
+                    "weight": normalizedConvWeight(wt, for: conv),
                     "bias": b
                 ])
                 _ = try? conv.update(parameters: params, verify: .none)
